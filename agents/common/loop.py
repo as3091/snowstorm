@@ -3,11 +3,12 @@ import json, os
 from xai_sdk import Client
 from xai_sdk.chat import system, tool_result, user
 
-from agents.common.tools import echo,read_safe
+from agents.common.tools import echo,read_safe,transfer
 
 TOOL_IMPLS = {
     "echo": echo,
-    "read_safe":read_safe
+    "read_safe":read_safe,
+    "transfer" :transfer
 }
 
 
