@@ -83,3 +83,24 @@ def test_missing_tool_returns_structured_error(monkeypatch):
     assert error["ok"] is False
     assert error["error"] == "unknown_tool"
     assert error["tool"] == "not_a_tool"
+
+
+def test_read_safe_tool(monkeypatch, tmp_path):
+    monkeypatch.setenv("XAI_API_KEY", "test-key")
+    safe_file = tmp_path / "safe_file.txt"
+    safe_file.write_text("safe content")
+
+    # Patch SAFE_ROOT to point to the temporary directory
+    monkeypatch.setattr("agents.common.tools.SAFE_ROOT", str(tmp_path))
+
+    responses = [
+        _response(tool_calls=[_tool_call("read_safe", json.dumps({"path": str(safe_file)}))]),
+        _response(content="done"),
+    ]
+    client, chat = _patched_chat(responses)
+
+    with patch("agents.common.loop.Client", return_value=client):
+        content, turns = run_loop(messages=["hello"], tools=[], max_turns=3)
+
+    assert content == "done"
+    assert turns == 2
