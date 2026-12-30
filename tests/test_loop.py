@@ -1,4 +1,5 @@
 import json, pytest
+import pathlib
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -104,3 +105,37 @@ def test_read_safe_tool(monkeypatch, tmp_path):
 
     assert content == "done"
     assert turns == 2
+
+
+def test_read_safe_tool_rejects_unsafe_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("XAI_API_KEY", "test-key")
+    safe_root = tmp_path / "safe"
+    safe_root.mkdir()
+    unsafe_file = tmp_path / "unsafe_file.txt"
+    unsafe_file.write_text("unsafe content")
+
+    monkeypatch.setattr("agents.common.tools.SAFE_ROOT", str(safe_root))
+
+    responses = [
+        _response(tool_calls=[_tool_call("read_safe", json.dumps({"path": str(unsafe_file)}))]),
+        _response(content="done"),
+    ]
+    client, chat = _patched_chat(responses)
+
+    with patch("agents.common.loop.Client", return_value=client):
+        content, turns = run_loop(messages=["hello"], tools=[], max_turns=3)
+
+    assert content == "done"
+    assert turns == 2
+
+    tool_message = next(
+        call.args[0]
+        for call in chat.append.call_args_list
+        if getattr(call.args[0], "tool_call_id", None) == "call_1"
+    )
+
+    payload = json.loads(tool_message.content[0].text)
+    assert payload["ok"] is False
+    assert payload["error"] == "path_not_allowed"
+    assert payload["path"] == str(unsafe_file)
+    
